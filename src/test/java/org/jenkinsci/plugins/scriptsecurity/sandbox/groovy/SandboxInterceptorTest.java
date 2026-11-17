@@ -2351,6 +2351,37 @@ public class SandboxInterceptorTest {
         assertThat(e.getMessage(), not(containsString("@Builder cannot use builderStrategy")));
     }
 
+    @Issue("SECURITY-4278")
+    @Test
+    public void blockBuilderCustomStrategyPartiallyQualifiedName() throws Exception {
+        // Groovy completes a short or partly qualified name from a star import or from the package
+        // declaration. Every spelling here names groovy.transform.builder.Builder.
+        for (String prelude : List.of(
+                "import groovy.transform.*\n@builder.Builder",
+                "import groovy.*\n@transform.builder.Builder",
+                "package groovy.transform\n@builder.Builder",
+                "package groovy.transform.builder\n@Builder")) {
+            SideEffectingStrategy.constructorRan.set(false);
+            final String script = prelude
+                    + "(builderStrategy=org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SandboxInterceptorTest.SideEffectingStrategy)\n"
+                    + "class Foo { String name }\n";
+            final MultipleCompilationErrorsException e = assertThrows(script, MultipleCompilationErrorsException.class,
+                    () -> new GroovyShell(GroovySandbox.createSecureCompilerConfiguration()).getClassLoader().parseClass(script));
+            assertThat(script, e.getMessage(), containsString("@Builder cannot use builderStrategy"));
+            assertThat(script, SideEffectingStrategy.constructorRan.get(), is(false));
+        }
+    }
+
+    @Issue("SECURITY-4278")
+    @Test
+    public void allowBuilderWithPartiallyQualifiedName() throws Exception {
+        // Recognizing the extra spellings must not reject a legitimate @Builder.
+        for (String annotation : List.of("@builder.Builder", "@builder.Builder(builderStrategy=groovy.transform.builder.SimpleStrategy)")) {
+            new GroovyShell(GroovySandbox.createSecureCompilerConfiguration()).getClassLoader().parseClass(
+                    "import groovy.transform.*\n" + annotation + "\nclass Foo { String name }\n");
+        }
+    }
+
     @Issue("SECURITY-3923")
     @Test
     public void setterArrayTypeReceivesSnapshot() throws Exception {
