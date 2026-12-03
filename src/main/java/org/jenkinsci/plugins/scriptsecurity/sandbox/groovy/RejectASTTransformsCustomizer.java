@@ -127,23 +127,48 @@ public class RejectASTTransformsCustomizer extends CompilationCustomizer {
             return null;
         }
 
-        private static boolean resolvedNameIn(@CheckForNull String name, Set<String> allowed, ModuleNode module, boolean allowStarImports) {
+        /**
+         * Whether an annotation name as written might name one of the candidates.
+         * The name is unresolved at CONVERSION and may be short or partly qualified.
+         * So try every prefix Groovy would try.
+         */
+        private static boolean mayReferTo(String name, Set<String> candidates, @CheckForNull ModuleNode module) {
+            if (candidates.contains(name)) {
+                return true;
+            }
+            if (module == null) {
+                return false;
+            }
+            // A single class import decides both ways. Covers the short name and any alias.
+            for (ImportNode imp : module.getImports()) {
+                if (name.equals(imp.getAlias())) {
+                    return candidates.contains(imp.getType().getName());
+                }
+            }
+            // A star import or the package declaration supplies the rest. Both already end with a dot.
+            for (ImportNode imp : module.getStarImports()) {
+                if (imp.getPackageName() != null && candidates.contains(imp.getPackageName() + name)) {
+                    return true;
+                }
+            }
+            return module.getPackageName() != null && candidates.contains(module.getPackageName() + name);
+        }
+
+        /**
+         * Whether {@code name} as written definitely names one of the allowed classes.
+         * Fails closed. Only a full name or a single class import counts.
+         */
+        private static boolean resolvedNameIn(@CheckForNull String name, Set<String> allowed, @CheckForNull ModuleNode module) {
             if (name == null) {
                 return false;
             }
             if (name.contains(".")) {
                 return allowed.contains(name);
             }
-            for (ImportNode imp : module.getImports()) {
-                if (name.equals(imp.getAlias())) {
-                    return allowed.contains(imp.getType().getName());
-                }
-            }
-            // At CONVERSION phase we cannot tell which class Groovy will actually load for a star-imported short name.
-            if (allowStarImports) {
-                for (ImportNode imp : module.getStarImports()) {
-                    if (imp.getPackageName() != null && allowed.contains(imp.getPackageName() + name)) {
-                        return true;
+            if (module != null) {
+                for (ImportNode imp : module.getImports()) {
+                    if (name.equals(imp.getAlias())) {
+                        return allowed.contains(imp.getType().getName());
                     }
                 }
             }
@@ -181,10 +206,10 @@ public class RejectASTTransformsCustomizer extends CompilationCustomizer {
                 }
                 // BuilderASTTransformation instantiates the builderStrategy class before checking it is a
                 // valid BuilderStrategy, so any no-arg constructor runs outside the sandbox. See SECURITY-3925.
-                if (resolvedNameIn(an.getClassNode().getName(), BUILDER_ANNOTATIONS, source.getAST(), true)) {
+                if (mayReferTo(an.getClassNode().getName(), BUILDER_ANNOTATIONS, source.getAST())) {
                     Expression strategyMember = an.getMember("builderStrategy");
                     if (strategyMember != null) {
-                        if (!resolvedNameIn(fqnOf(strategyMember), ALLOWED_BUILDER_STRATEGIES, source.getAST(), false)) {
+                        if (!resolvedNameIn(fqnOf(strategyMember), ALLOWED_BUILDER_STRATEGIES, source.getAST())) {
                             throw new SecurityException("@Builder cannot use builderStrategy " + strategyMember.getText() + " in the sandbox.");
                         }
                     }
