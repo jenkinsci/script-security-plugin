@@ -629,6 +629,7 @@ method java.util.Calendar setWeekDate int int int
 method java.util.Calendar toInstant
 method java.util.Collection add java.lang.Object
 method java.util.Collection addAll java.util.Collection
+method java.util.Collection clear
 method java.util.Collection contains java.lang.Object
 method java.util.Collection containsAll java.util.Collection
 method java.util.Collection isEmpty
