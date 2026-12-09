@@ -354,6 +354,13 @@ public class SandboxInterceptorTest {
         assertEvaluate(new GenericWhitelist(), 42, "def m = [:]; m.answer = 42; m.answer");
     }
 
+    @Issue("https://github.com/jenkinsci/script-security-plugin/issues/943")
+    @Test public void collectionClear() throws Exception {
+        assertEvaluate(new GenericWhitelist(), true, "def l = [1, 2, 3]; l.clear(); l.isEmpty()");
+        assertEvaluate(new GenericWhitelist(), true, "def s = [1, 2, 3] as Set; s.clear(); s.isEmpty()");
+        assertEvaluate(new GenericWhitelist(), true, "Collection c = ['x']; c.clear(); c.isEmpty()");
+    }
+
     public static final class Special {
         final Object o;
         Special(Object o) {
